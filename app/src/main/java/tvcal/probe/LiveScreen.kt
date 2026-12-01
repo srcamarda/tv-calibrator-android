@@ -162,7 +162,7 @@ fun LiveScreen(brand: Brand = Brand.LG, colourMenu: ColourMenu = brand.colourMen
     LaunchedEffect(hdr) { whiteY.clear() }
 
     val plan = remember(whiteVersion) {
-        runCatching { CameraFacts.meterCameras(manager).first().let { meter.plan(it, loadImported(context, it), loadWhiteRef(context, it)) } }
+        runCatching { meterCameraId(context, manager).let { meter.plan(it, loadImported(context, it), loadWhiteRef(context, it)) } }
     }
     LaunchedEffect(source, granted, surface, reopen, whiteVersion) {
         if (source != Source.CAMERA || !granted) return@LaunchedEffect

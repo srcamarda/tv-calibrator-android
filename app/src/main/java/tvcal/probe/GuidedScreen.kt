@@ -187,7 +187,7 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
     var whiteVersion by mutableIntStateOf(0)
     val cameraPlan: Result<RawMeter.Setup>
         get() = runCatching {
-            CameraFacts.meterCameras(manager).first().let { raw.plan(it, loadImported(context, it), loadWhiteRef(context, it)) }
+            meterCameraId(context, manager).let { raw.plan(it, loadImported(context, it), loadWhiteRef(context, it)) }
         }
 
     /** 100% white of the latest round: colours are judged against it. */
@@ -196,13 +196,22 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
     /** Red, green and blue of the Before round: they make the colour hints exact. */
     val basis: List<Vec3>? get() = before?.let { b -> listOf("RED", "GREEN", "BLUE").mapNotNull { b[it] }.takeIf { it.size == 3 } }
 
+    private var loadProblem by mutableStateOf<String?>(null)
+    private var saveProblem by mutableStateOf<String?>(null)
+    /** What went wrong reading or saving the calibration, for the screen to say; null when all is well. */
+    val storeProblem: String? get() = saveProblem ?: loadProblem
+
+    // after every property above: load() sets them
     init { load() }
 
     // MARK: saving
 
     /** Takes up the saved calibration of the current meter. */
     private fun load() {
-        val s = GuideStore.load(context, demo)
+        val loaded = GuideStore.load(context, demo)
+        loadProblem = loaded.problem
+        saveProblem = null
+        val s = loaded.state
         step = s.step
         done.clear(); done += s.done
         limits.clear(); limits += s.limits
@@ -230,7 +239,10 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
             demoSeed = demoSeed, demoCtrl = if (demo) tv.s.ctrl.toMap() else emptyMap(),
             brand = brand, colourMenu = colourMenuSet, multipoint = multipointSet,
         )
-        GuideStore.save(context, demo, state)
+        val failed = GuideStore.save(context, demo, state)
+        saveProblem = failed?.let {
+            "Couldn't save the calibration ($it): what's done since the last save is lost if the app closes. Is the phone's storage full?"
+        }
     }
 
     /** The demo TV or the camera: each has its own saved calibration. */
@@ -466,6 +478,7 @@ fun GuidedScreen(flow: GuidedFlow) {
                 Badge("SDR", Tc.modeTint(false))
             }
             StepBar(flow)
+            flow.storeProblem?.let { TipRow(Tone.LIMIT, it) }
             if (!flow.demo) {
                 if (!granted) TipRow(Tone.LIMIT, "The camera is the meter, so the app needs camera access.")
                 else {

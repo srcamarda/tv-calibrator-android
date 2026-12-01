@@ -90,6 +90,9 @@ object CameraFacts {
             (s?.width ?: 0f) * (s?.height ?: 0f)
         })
 
+    /** The meter camera: the one last picked on the Measure tab while it can still be a meter, else the best. */
+    fun meterCamera(cameras: List<String>, picked: String?): String? = picked?.takeIf { it in cameras } ?: cameras.firstOrNull()
+
     /** The listed cameras plus the physical cameras behind any logical one. */
     fun allCameraIds(manager: CameraManager): List<String> {
         val ids = LinkedHashSet<String>()

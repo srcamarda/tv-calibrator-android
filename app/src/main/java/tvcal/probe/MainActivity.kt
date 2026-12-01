@@ -122,6 +122,19 @@ internal fun outDir(context: Context, name: String): File {
 internal fun hasCamera(context: Context) =
     context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
+/** The camera picked on the Measure tab, which Calibrate and Live measure with too. */
+internal fun pickedCamera(context: Context): String? =
+    context.getSharedPreferences("meter", Context.MODE_PRIVATE).getString("camera", null)
+
+internal fun pickCamera(context: Context, cameraId: String) =
+    context.getSharedPreferences("meter", Context.MODE_PRIVATE).edit().putString("camera", cameraId).apply()
+
+/** The meter camera's id ([CameraFacts.meterCamera]); throws when no camera can be a meter. */
+internal fun meterCameraId(context: Context, manager: CameraManager): String =
+    requireNotNull(CameraFacts.meterCamera(CameraFacts.meterCameras(manager), pickedCamera(context))) {
+        "no camera offers RAW with manual exposure"
+    }
+
 /** Colour matrices imported from a DNG, per camera id. */
 internal fun importedFile(context: Context, cameraId: String) = File(outDir(context, "colour"), "camera-$cameraId.txt")
 
@@ -240,7 +253,7 @@ private fun MeasureScreen() {
     }
     val meter = remember { RawMeter(manager) }
     val scope = rememberCoroutineScope()
-    var cameraId by remember { mutableStateOf(cameras.first()) }
+    var cameraId by remember { mutableStateOf(CameraFacts.meterCamera(cameras, pickedCamera(context))!!) }
     var surface by remember { mutableStateOf<Surface?>(null) }
     var status by remember { mutableStateOf("Starting the camera...") }
     var busy by remember { mutableStateOf(false) }
@@ -418,7 +431,7 @@ private fun MeasureScreen() {
                 for (id in cameras) {
                     DropdownMenuItem(
                         text = { Text(CameraFacts.title(id, manager.getCameraCharacteristics(id)), fontSize = 12.sp) },
-                        onClick = { pickerOpen = false; cameraId = id },
+                        onClick = { pickerOpen = false; cameraId = id; pickCamera(context, id) },
                     )
                 }
             }

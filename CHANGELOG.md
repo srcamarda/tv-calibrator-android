@@ -3,6 +3,16 @@
 Versions follow `major.minor.patch`, set in `gradle.properties` (`tvcal.version`). Build the APK with
 `./gradlew apk`: it lands in `dist/` as `TV-Cal-Probe-v<version>.apk`.
 
+## Unreleased
+
+- The camera picked on the Measure tab is the meter for Calibrate and Live too (they used the first
+  camera always, so a DNG imported for another camera did nothing there).
+- The Calibrate tab says when the calibration can't be saved, or when the saved one can't be read (that
+  file is then kept aside as `.bad` instead of being overwritten). Saving replaces the file in one step.
+- The release is signed with a release key from `keystore.properties` (see the README); the debug key is
+  only a fallback, with a warning.
+- Unit tests for the app module: saving and loading the calibration, the camera choice, brands.
+
 ## 0.2.0
 
 - **Your TV**: choose the brand in the Set up step (LG, Samsung, Sony, TCL, Hisense, Panasonic, Philips,

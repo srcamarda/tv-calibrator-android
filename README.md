@@ -53,8 +53,17 @@ You need JDK 25 and the Android SDK with platform 37.
 
 ```sh
 ./gradlew :calibrationkit:test      # engine tests
+./gradlew :app:testDebugUnitTest    # app tests (saving, camera choice, brands)
 ./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew apk                       # release: dist/TV-Cal-Probe-v<version>.apk
 ```
+
+The release is signed with the key named in `keystore.properties` at the project root (git-ignored:
+`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), or in the environment variables
+`TVCAL_STORE_FILE`, `TVCAL_STORE_PASSWORD`, `TVCAL_KEY_ALIAS` and `TVCAL_KEY_PASSWORD`. Without them it
+falls back to the debug key, with a warning. A key is made once with
+`keytool -genkeypair -v -keystore tvcal-release.jks -alias tvcal -keyalg RSA -keysize 4096 -validity 10000`;
+keep it (and its passwords) safe and outside the repository: updates must be signed with the same key.
 
 ## Patterns for the TV
 

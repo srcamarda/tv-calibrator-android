@@ -6,6 +6,8 @@ import org.json.JSONObject
 import tvcal.kit.Measurements
 import tvcal.kit.MissedPatch
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 // Saved guided calibrations, one file per meter (the camera on the real TV, the demo TV), like upstream's
 // TVStore keeps one guide state per TV and format. Plain JSON, readable with adb:
@@ -43,20 +45,39 @@ data class GuideState(
 object GuideStore {
     private const val FORMAT = 1
 
-    private fun file(context: Context, demo: Boolean) = File(outDir(context, "guided"), if (demo) "demo.json" else "camera.json")
+    fun file(context: Context, demo: Boolean) = File(outDir(context, "guided"), if (demo) "demo.json" else "camera.json")
 
-    fun load(context: Context, demo: Boolean): GuideState = runCatching {
-        val f = file(context, demo)
-        if (!f.exists()) GuideState() else decode(JSONObject(f.readText()))
-    }.getOrElse { GuideState() }
+    /** A saved state, and what went wrong reading it, for the screen to say. */
+    data class Loaded(val state: GuideState, val problem: String? = null)
 
-    /** Writes the whole state (small: a few rounds of ~13 readings). A failed write keeps the old file. */
-    fun save(context: Context, demo: Boolean, state: GuideState) {
-        runCatching {
-            val f = file(context, demo)
-            val tmp = File(f.parentFile, f.name + ".tmp")
+    fun load(context: Context, demo: Boolean): Loaded = read(file(context, demo))
+
+    /**
+     * Reads a saved state; none yet is a fresh start. A file that can't be read is kept aside as
+     * "<name>.bad" (so the next save can't overwrite it) and the calibration starts over.
+     */
+    fun read(f: File): Loaded {
+        if (!f.exists()) return Loaded(GuideState())
+        return runCatching { Loaded(decode(JSONObject(f.readText()))) }.getOrElse { e ->
+            val bad = File(f.parentFile, f.name + ".bad")
+            val kept = runCatching { Files.move(f.toPath(), bad.toPath(), StandardCopyOption.REPLACE_EXISTING) }.isSuccess
+            Loaded(GuideState(), "The saved calibration couldn't be read (${e.message}), so it starts over." +
+                if (kept) " The old file is kept as ${bad.name}." else "")
+        }
+    }
+
+    /** Writes the whole state (small: a few rounds of ~13 readings); null when saved, else what went wrong. */
+    fun save(context: Context, demo: Boolean, state: GuideState): String? =
+        runCatching { write(file(context, demo), state) }.exceptionOrNull()?.let { it.message ?: it.toString() }
+
+    /** Writes to a temporary file, then moves it over the old one in one step: a failed write keeps the old file. */
+    fun write(f: File, state: GuideState) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        try {
             tmp.writeText(encode(state).toString(1))
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            tmp.delete()
         }
     }
 
