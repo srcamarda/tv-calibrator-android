@@ -36,6 +36,7 @@ class GuideStoreTest {
         brand = Brand.entries.last(),
         colourMenu = ColourMenu.entries.last(),
         multipoint = Multipoint.entries.last(),
+        cameraId = "2",
     )
 
     private fun assertSame(a: Measurements?, b: Measurements?) {
@@ -64,6 +65,7 @@ class GuideStoreTest {
         assertEquals(s.brand, back.brand)
         assertEquals(s.colourMenu, back.colourMenu)
         assertEquals(s.multipoint, back.multipoint)
+        assertEquals("2", back.cameraId)
     }
 
     @Test fun `an unfinished session and no brand stay that way`() {
@@ -72,6 +74,7 @@ class GuideStoreTest {
         assertNull(back.sessions.single().after)
         assertNull(back.brand)
         assertNull(back.colourMenu)
+        assertNull(back.cameraId)
     }
 
     @Test fun `unknown names fall back to defaults`() {
@@ -110,11 +113,36 @@ class GuideStoreTest {
 
     @Test fun `a damaged file is kept aside and reported`() {
         val f = File(tmp.root, "camera.json").apply { writeText("{ not json") }
-        val loaded = GuideStore.read(f)
+        val loaded = GuideStore.read(f, now = 0)
+        val bad = GuideStore.badFile(f, 0)
         assertNotNull(loaded.problem)
-        assertTrue("camera.json.bad" in loaded.problem!!)
+        assertTrue(bad.name.startsWith("camera.json.bad-"))
+        assertTrue(bad.name in loaded.problem!!)
         assertFalse(f.exists())
-        assertEquals("{ not json", File(tmp.root, "camera.json.bad").readText())
+        assertEquals("{ not json", File(tmp.root, bad.name).readText())
+    }
+
+    @Test fun `a second damaged file doesn't replace the first one kept aside`() {
+        val f = File(tmp.root, "camera.json")
+        f.writeText("first")
+        GuideStore.read(f, now = 0)
+        f.writeText("second")
+        GuideStore.read(f, now = 0)  // same second: the name gets a number
+        val kept = tmp.root.listFiles()!!.filter { it.name.startsWith("camera.json.bad-") }.map { it.readText() }.sorted()
+        assertEquals(listOf("first", "second"), kept)
+    }
+
+    @Test fun `files from before the camera was saved have none`() {
+        val o = GuideStore.encode(state()).apply { remove("cameraId") }
+        assertNull(GuideStore.decode(o).cameraId)
+    }
+
+    @Test fun `only a calibration in progress with another camera mixes cameras`() {
+        assertTrue(mixesCameras("0", "2", inProgress = true))
+        assertFalse(mixesCameras("0", "0", inProgress = true))
+        assertFalse(mixesCameras("0", "2", inProgress = false))
+        assertFalse(mixesCameras(null, "2", inProgress = true))
+        assertFalse(mixesCameras("0", null, inProgress = true))
     }
 
     @Test fun `a failed write throws and keeps the old file`() {

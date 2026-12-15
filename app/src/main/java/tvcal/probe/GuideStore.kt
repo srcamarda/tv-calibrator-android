@@ -8,6 +8,9 @@ import tvcal.kit.MissedPatch
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // Saved guided calibrations, one file per meter (the camera on the real TV, the demo TV), like upstream's
 // TVStore keeps one guide state per TV and format. Plain JSON, readable with adb:
@@ -40,7 +43,16 @@ data class GuideState(
     val brand: Brand? = null,
     val colourMenu: ColourMenu? = null,
     val multipoint: Multipoint? = null,
+    /** The camera the rounds were measured with (Camera2 id); null on the demo TV and in files saved before 0.2.1. */
+    val cameraId: String? = null,
 )
+
+/**
+ * True when the camera opened now isn't the one the calibration in progress was measured with: its readings
+ * would mix two sensors and their colour matrices. Unknown (older file) or nothing measured yet is no change.
+ */
+internal fun mixesCameras(saved: String?, opened: String?, inProgress: Boolean): Boolean =
+    inProgress && saved != null && opened != null && saved != opened
 
 object GuideStore {
     private const val FORMAT = 1
@@ -54,16 +66,25 @@ object GuideStore {
 
     /**
      * Reads a saved state; none yet is a fresh start. A file that can't be read is kept aside as
-     * "<name>.bad" (so the next save can't overwrite it) and the calibration starts over.
+     * "<name>.bad-<date>-<time>" (so the next save can't overwrite it) and the calibration starts over.
+     * An older .bad file is never replaced: it may be the only copy of a good calibration.
      */
-    fun read(f: File): Loaded {
+    fun read(f: File, now: Long = System.currentTimeMillis()): Loaded {
         if (!f.exists()) return Loaded(GuideState())
         return runCatching { Loaded(decode(JSONObject(f.readText()))) }.getOrElse { e ->
-            val bad = File(f.parentFile, f.name + ".bad")
-            val kept = runCatching { Files.move(f.toPath(), bad.toPath(), StandardCopyOption.REPLACE_EXISTING) }.isSuccess
+            val bad = badFile(f, now)
+            val kept = runCatching { Files.move(f.toPath(), bad.toPath()) }.isSuccess
             Loaded(GuideState(), "The saved calibration couldn't be read (${e.message}), so it starts over." +
                 if (kept) " The old file is kept as ${bad.name}." else "")
         }
+    }
+
+    /** A name for a file kept aside that no other file has: "camera.json.bad-20261215-090000", then "-2", "-3"... */
+    fun badFile(f: File, now: Long): File {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date(now))
+        val first = File(f.parentFile, "${f.name}.bad-$stamp")
+        return generateSequence(2) { it + 1 }.map { File(f.parentFile, "${first.name}-$it") }
+            .let { sequenceOf(first) + it }.first { !it.exists() }
     }
 
     /** Writes the whole state (small: a few rounds of ~13 readings); null when saved, else what went wrong. */
@@ -102,6 +123,7 @@ object GuideStore {
         s.brand?.let { put("brand", it.name) }
         s.colourMenu?.let { put("colourMenu", it.name) }
         s.multipoint?.let { put("multipoint", it.name) }
+        s.cameraId?.let { put("cameraId", it) }
     }
 
     fun decode(o: JSONObject): GuideState {
@@ -132,6 +154,7 @@ object GuideStore {
             brand = Brand.fromName(o.optString("brand").ifEmpty { null }),
             colourMenu = ColourMenu.entries.firstOrNull { it.name == o.optString("colourMenu") },
             multipoint = Multipoint.entries.firstOrNull { it.name == o.optString("multipoint") },
+            cameraId = o.optString("cameraId").ifEmpty { null },
         )
     }
 
