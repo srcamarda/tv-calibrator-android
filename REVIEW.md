@@ -44,8 +44,8 @@ Nenhum.
 
 ### Plano de ações
 
-- [ ] **Etapa 1 (próxima versão, 0.2.1):** T8 (versão e CHANGELOG) e T7 (`rootProject.file`).
-- [ ] **Etapa 2:** T5 (calibração guiada por câmera, com aviso ao trocar) e T6 (`.bad` sem sobrescrever), com testes em `GuideStoreTest`.
+- [x] **Etapa 1 (próxima versão, 0.2.1):** T8 (versão e CHANGELOG) e T7 (`rootProject.file`). Feito em 15/12 no PR https://github.com/srcamarda/tv-calibrator-android/pull/2 (merge em 15/12).
+- [x] **Etapa 2:** T5 (calibração guiada por câmera, com aviso ao trocar) e T6 (`.bad` sem sobrescrever), com testes em `GuideStoreTest`. Feito em 15/12 no PR https://github.com/srcamarda/tv-calibrator-android/pull/2 (merge em 15/12).
 - [ ] **Ambiente (opcional):** instalar o JDK 25 no PC, ou rodar os testes onde o build já funciona, para confirmar `:calibrationkit:test` e `:app:testDebugUnitTest`.
 - [ ] **Processo:** decidir o destino de `docs/REVISAO.md` (relatório de 30/11, não rastreado no git). O conteúdo está resumido abaixo; pode ser commitado ou removido.
 
