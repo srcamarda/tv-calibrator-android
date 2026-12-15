@@ -201,6 +201,17 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
     /** What went wrong reading or saving the calibration, for the screen to say; null when all is well. */
     val storeProblem: String? get() = saveProblem ?: loadProblem
 
+    /** The camera the calibration in progress was measured with, and the one open now (camera ids). */
+    var calibrationCamera by mutableStateOf<String?>(null)
+        private set
+    var openedCamera by mutableStateOf<String?>(null)
+        private set
+    /** Rounds measured in the current session (not finished), whose camera matters for what comes next. */
+    private val inProgress: Boolean
+        get() = checkMeas != null || sessions.lastOrNull()?.let { it.finished == null && (it.before != null || it.after != null) } == true
+    /** The camera was changed on the Measure tab in the middle of a calibration: the screen warns. */
+    val cameraChanged: Boolean get() = !demo && mixesCameras(calibrationCamera, openedCamera, inProgress)
+
     // after every property above: load() sets them
     init { load() }
 
@@ -223,6 +234,7 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
         brand = s.brand ?: if (demo) Brand.LG else null
         colourMenuSet = s.colourMenu
         multipointSet = s.multipoint
+        calibrationCamera = if (demo) null else s.cameraId
         phase = SweepPhase.Idle
         if (demo) {
             demoSeed = s.demoSeed
@@ -238,6 +250,7 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
             colour = colour, check = checkMeas, sessions = sessions.toList(),
             demoSeed = demoSeed, demoCtrl = if (demo) tv.s.ctrl.toMap() else emptyMap(),
             brand = brand, colourMenu = colourMenuSet, multipoint = multipointSet,
+            cameraId = if (demo) null else calibrationCamera,
         )
         val failed = GuideStore.save(context, demo, state)
         saveProblem = failed?.let {
@@ -252,6 +265,24 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
         save()
         demo = d
         load()
+    }
+
+    /**
+     * The camera is open. A calibration with nothing measured yet (or from before 0.2.1) takes it as its camera;
+     * one in progress with another camera keeps its own, and [cameraChanged] says so.
+     */
+    fun cameraOpened(id: String) {
+        openedCamera = id
+        if (calibrationCamera != id && (calibrationCamera == null || !inProgress)) {
+            calibrationCamera = id
+            save()
+        }
+    }
+
+    /** Drops the rounds measured with the other camera: a new session with the camera open now. */
+    fun startOverWithOpenedCamera() {
+        calibrationCamera = openedCamera
+        startOver()
     }
 
     /** A new brand brings its usual menus back. */
@@ -445,7 +476,11 @@ fun GuidedScreen(flow: GuidedFlow) {
         flow.cameraError = null
         flow.cameraStatus = "Opening camera ${p.cameraId}…"
         runCatching { flow.raw.open(p, s) }
-            .onSuccess { flow.cameraReady = true; flow.cameraStatus = "Camera ${p.cameraId}, ${p.colourSource}" }
+            .onSuccess {
+                flow.cameraReady = true
+                flow.cameraStatus = "Camera ${p.cameraId}, ${p.colourSource}"
+                flow.cameraOpened(p.cameraId)
+            }
             .onFailure { flow.cameraError = "Couldn't open the camera: ${it.message}" }
     }
 
@@ -479,6 +514,12 @@ fun GuidedScreen(flow: GuidedFlow) {
             }
             StepBar(flow)
             flow.storeProblem?.let { TipRow(Tone.LIMIT, it) }
+            if (flow.cameraChanged) {
+                TipRow(Tone.LIMIT, "This calibration was measured with camera ${flow.calibrationCamera}, but the meter is now " +
+                    "camera ${flow.openedCamera} (picked on the Measure tab). Readings from two cameras don't mix: pick camera " +
+                    "${flow.calibrationCamera} again on the Measure tab, or start over with this one.")
+                LinkButton("Start over with camera ${flow.openedCamera}", { flow.startOverWithOpenedCamera() }, small = true)
+            }
             if (!flow.demo) {
                 if (!granted) TipRow(Tone.LIMIT, "The camera is the meter, so the app needs camera access.")
                 else {

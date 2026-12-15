@@ -14,7 +14,7 @@ val appFileName = "TV-Cal-Probe-v$appVersion"
 // Release signing: keystore.properties at the project root (git-ignored), or the same names as
 // environment variables (TVCAL_STORE_FILE, ...), for CI. Without them the release falls back to the
 // debug key and the build says so: fine for trying it out, not for publishing.
-//   storeFile=C:/Users/you/keys/tvcal-release.jks
+//   storeFile=C:/Users/you/keys/tvcal-release.jks   (a relative path is from the project root)
 //   storePassword=...
 //   keyAlias=tvcal
 //   keyPassword=...
@@ -42,7 +42,7 @@ android {
 
     signingConfigs {
         if (releaseKeys != null) create("release") {
-            storeFile = file(releaseKeys.getValue("storeFile"))
+            storeFile = rootProject.file(releaseKeys.getValue("storeFile"))
             storePassword = releaseKeys.getValue("storePassword")
             keyAlias = releaseKeys.getValue("keyAlias")
             keyPassword = releaseKeys.getValue("keyPassword")

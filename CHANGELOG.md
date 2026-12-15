@@ -3,12 +3,18 @@
 Versions follow `major.minor.patch`, set in `gradle.properties` (`tvcal.version`). Build the APK with
 `./gradlew apk`: it lands in `dist/` as `TV-Cal-Probe-v<version>.apk`.
 
-## Unreleased
+## 0.2.1
 
+- The guided calibration remembers the camera it was measured with. If the camera picked on the Measure
+  tab changes in the middle of a calibration, the Calibrate tab says so and offers to start over with it,
+  instead of mixing readings from two cameras.
+- A saved calibration that can't be read is kept aside with the date and time in its name
+  (`camera.json.bad-20261215-090000`), so a second one never replaces the first.
+- A relative `storeFile` in `keystore.properties` is taken from the project root, not from `app/`.
 - The camera picked on the Measure tab is the meter for Calibrate and Live too (they used the first
   camera always, so a DNG imported for another camera did nothing there).
 - The Calibrate tab says when the calibration can't be saved, or when the saved one can't be read (that
-  file is then kept aside as `.bad` instead of being overwritten). Saving replaces the file in one step.
+  file is then kept aside instead of being overwritten). Saving replaces the file in one step.
 - The release is signed with a release key from `keystore.properties` (see the README); the debug key is
   only a fallback, with a warning.
 - Unit tests for the app module: saving and loading the calibration, the camera choice, brands.
