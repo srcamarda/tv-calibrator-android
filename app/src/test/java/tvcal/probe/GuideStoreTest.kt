@@ -113,8 +113,8 @@ class GuideStoreTest {
 
     @Test fun `a damaged file is kept aside and reported`() {
         val f = File(tmp.root, "camera.json").apply { writeText("{ not json") }
+        val bad = GuideStore.badFile(f, 0)  // before read(): after it the name is taken
         val loaded = GuideStore.read(f, now = 0)
-        val bad = GuideStore.badFile(f, 0)
         assertNotNull(loaded.problem)
         assertTrue(bad.name.startsWith("camera.json.bad-"))
         assertTrue(bad.name in loaded.problem!!)
