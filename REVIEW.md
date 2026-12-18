@@ -43,8 +43,11 @@ Nenhum.
 
 ### Plano de ações
 
-- [ ] **Etapa 1 (próxima versão, 0.2.2):** T9 (câmera por sessão no histórico), com teste.
-- [ ] **Etapa 2:** T10 (limite ou limpeza dos `.bad-*`).
+- [x] **Etapa 1 (próxima versão, 0.2.2):** T9 (câmera por sessão no histórico), com teste. Feito na v0.2.2:
+  `GuideSession.cameraId`, câmera ao lado da data no histórico e aviso quando há sessões de câmeras
+  diferentes (`historyCameras`); 3 testes em `GuideStoreTest`.
+- [x] **Etapa 2:** T10 (limite ou limpeza dos `.bad-*`). Feito na v0.2.2: `pruneBad` mantém os 5 mais
+  recentes (`KEEP_BAD`), ordenando por data, hora e número; 2 testes em `GuideStoreTest`.
 
 ### Status das ações da revisão anterior (15/12/2026)
 

@@ -145,6 +145,58 @@ class GuideStoreTest {
         assertFalse(mixesCameras("0", null, inProgress = true))
     }
 
+    @Test fun `each session keeps its own camera`() {
+        val s = GuideState(cameraId = "2", sessions = listOf(
+            GuideSession(started = 1, before = measurements(), after = measurements(), finished = 2, cameraId = "0"),
+            GuideSession(started = 3, before = measurements(), after = measurements(), finished = 4, cameraId = "2"),
+            GuideSession(started = 5),
+        ))
+        val back = GuideStore.decode(GuideStore.encode(s))
+        assertEquals(listOf("0", "2", null), back.sessions.map { it.cameraId })
+        assertEquals("2", back.cameraId)
+    }
+
+    @Test fun `sessions from before 0_2_2 have no camera`() {
+        val o = GuideStore.encode(state())
+        o.getJSONArray("sessions").getJSONObject(0).remove("cameraId")
+        assertNull(GuideStore.decode(o).sessions.single().cameraId)
+    }
+
+    @Test fun `the history mixes cameras only when finished sessions used more than one`() {
+        fun done(cam: String?) = GuideSession(after = measurements(), finished = 1, cameraId = cam)
+        assertEquals(setOf("0"), historyCameras(listOf(done("0"), done("0"), done(null))))
+        assertEquals(setOf("0", "2"), historyCameras(listOf(done("0"), done("2"))))
+        // an unfinished session doesn't count
+        assertEquals(setOf("0"), historyCameras(listOf(done("0"), GuideSession(before = measurements(), cameraId = "2"))))
+        assertTrue(historyCameras(emptyList()).isEmpty())
+    }
+
+    @Test fun `only the newest files kept aside stay`() {
+        val f = File(tmp.root, "camera.json")
+        val older = (1..GuideStore.KEEP_BAD + 2).map { i ->
+            File(tmp.root, "camera.json.bad-20261201-00000$i").apply { writeText("old $i") }
+        }
+        File(tmp.root, "demo.json.bad-20261201-000000").writeText("another meter's")
+        f.writeText("{ not json")
+        GuideStore.read(f, now = 4_000_000_000_000)  // 2096: newer than all of them
+        val left = tmp.root.listFiles()!!.map { it.name }.filter { it.startsWith("camera.json.bad-") }.sorted()
+        assertEquals(GuideStore.KEEP_BAD, left.size)
+        assertEquals("{ not json", File(tmp.root, left.last()).readText())
+        assertFalse(older[0].exists())
+        assertFalse(older[1].exists())
+        assertFalse(older[2].exists())
+        assertTrue(older.last().exists())
+        assertTrue(File(tmp.root, "demo.json.bad-20261201-000000").exists())
+    }
+
+    @Test fun `numbered files kept aside are ordered by their number`() {
+        val f = File(tmp.root, "camera.json")
+        val names = listOf("", "-2", "-9", "-10", "-11").map { "camera.json.bad-20261215-090000$it" }
+        names.forEach { File(tmp.root, it).writeText(it) }
+        GuideStore.pruneBad(f, keep = 2)
+        assertEquals(names.takeLast(2).toSet(), tmp.root.listFiles()!!.map { it.name }.toSet())
+    }
+
     @Test fun `a failed write throws and keeps the old file`() {
         val f = File(tmp.root, "camera.json")
         GuideStore.write(f, state())

@@ -3,6 +3,14 @@
 Versions follow `major.minor.patch`, set in `gradle.properties` (`tvcal.version`). Build the APK with
 `./gradlew apk`: it lands in `dist/` as `TV-Cal-Probe-v<version>.apk`.
 
+## 0.2.2
+
+- Each calibration in the history remembers the camera it was measured with, and shows it next to its
+  date. When the history holds calibrations from different cameras, the Calibrate tab says so: they don't
+  compare. Calibrations saved before 0.2.2 show no camera.
+- Only the 5 newest unreadable calibration files kept aside (`camera.json.bad-...`) are kept, so they don't
+  pile up when the saved file can't be read again and again.
+
 ## 0.2.1
 
 - The guided calibration remembers the camera it was measured with. If the camera picked on the Measure
