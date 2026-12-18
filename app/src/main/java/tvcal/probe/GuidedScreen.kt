@@ -385,17 +385,23 @@ class GuidedFlow(private val context: Context, private val manager: CameraManage
                 return
             }
             val now = System.currentTimeMillis()
+            // the camera these readings came from, kept with the session so the history knows it
+            val camera = if (demo) null else openedCamera ?: calibrationCamera
             when (which) {
                 GuideStep.BEFORE -> {
                     // fill a fresh session (from Start a new session), or start one
                     val last = sessions.lastOrNull()
-                    if (last != null && last.before == null && last.after == null) sessions[sessions.size - 1] = last.copy(before = meas, started = now)
-                    else sessions += GuideSession(started = now, before = meas)
+                    if (last != null && last.before == null && last.after == null) sessions[sessions.size - 1] = last.copy(before = meas, started = now, cameraId = camera)
+                    else sessions += GuideSession(started = now, before = meas, cameraId = camera)
                 }
                 GuideStep.AFTER -> {
-                    // measuring After again: keep comparing with the same starting point
-                    if (sessions.isEmpty() || sessions.last().after != null) sessions += GuideSession(started = now, before = sessions.lastOrNull()?.before)
-                    sessions[sessions.size - 1] = sessions.last().copy(after = meas, finished = now)
+                    // measuring After again: keep comparing with the same starting point (and its camera)
+                    if (sessions.isEmpty() || sessions.last().after != null) {
+                        val prev = sessions.lastOrNull()
+                        sessions += GuideSession(started = now, before = prev?.before, cameraId = prev?.cameraId)
+                    }
+                    val last = sessions.last()
+                    sessions[sessions.size - 1] = last.copy(after = meas, finished = now, cameraId = last.cameraId ?: camera)
                     if (GuideStep.AFTER !in done) done += GuideStep.AFTER
                 }
                 else -> { checkMeas = meas; check = Analysis.analyse(meas, hdr) }
@@ -879,12 +885,18 @@ private fun History(flow: GuidedFlow) {
     val date = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
     TcCard(spacing = 10.dp) {
         Text(if (flow.demo) "Demo calibrations" else "Your calibrations", style = TcType.bodyStrong)
+        val cameras = if (flow.demo) emptySet() else historyCameras(flow.sessions)
+        if (cameras.size > 1) {
+            TipRow(Tone.LIMIT, "These calibrations were measured with different cameras (${cameras.joinToString()}). " +
+                "Each camera reads colour a little differently: compare only the ones from the same camera.")
+        }
         for (ss in finished) {
             val a = Analysis.analyse(ss.after!!, flow.hdr)
             val b = ss.before?.let { Analysis.analyse(it, flow.hdr) }
             fun pair(now: Double, was: Double?) = (was?.let { "${fmt(it, 1)} → " } ?: "") + fmt(now, 1)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(date.format(java.util.Date(ss.finished ?: ss.started)), style = TcType.caption)
+                Text(date.format(java.util.Date(ss.finished ?: ss.started)) +
+                    (if (!flow.demo && ss.cameraId != null) "  ·  camera ${ss.cameraId}" else ""), style = TcType.caption)
                 Text("Greyscale dE ${pair(Analysis.greyAverage(a, flow.hdr), b?.let { Analysis.greyAverage(it, flow.hdr) })}" +
                     "  ·  colours dE ${pair(Analysis.colourAverage(a), b?.let { Analysis.colourAverage(it) })}",
                     style = TcType.small.copy(color = Tc.textSecondary, fontFeatureSettings = "tnum"))

@@ -22,7 +22,16 @@ data class GuideSession(
     val before: Measurements? = null,
     val after: Measurements? = null,
     val finished: Long? = null,
+    /** The camera this session was measured with (Camera2 id); null on the demo TV and in files saved before 0.2.2. */
+    val cameraId: String? = null,
 )
+
+/**
+ * The cameras the finished sessions in the history were measured with (unknown ones left out). More than one
+ * means comparing those sessions would mix two sensors and their colour matrices.
+ */
+internal fun historyCameras(sessions: List<GuideSession>): Set<String> =
+    sessions.filter { it.after != null }.mapNotNullTo(LinkedHashSet()) { it.cameraId }
 
 /** Everything a guided calibration needs to carry on where it was left. */
 data class GuideState(
@@ -67,16 +76,33 @@ object GuideStore {
     /**
      * Reads a saved state; none yet is a fresh start. A file that can't be read is kept aside as
      * "<name>.bad-<date>-<time>" (so the next save can't overwrite it) and the calibration starts over.
-     * An older .bad file is never replaced: it may be the only copy of a good calibration.
+     * An older .bad file is never replaced: it may be the only copy of a good calibration. Only the
+     * [KEEP_BAD] newest are kept, so a file that stays unreadable doesn't pile them up.
      */
     fun read(f: File, now: Long = System.currentTimeMillis()): Loaded {
         if (!f.exists()) return Loaded(GuideState())
         return runCatching { Loaded(decode(JSONObject(f.readText()))) }.getOrElse { e ->
             val bad = badFile(f, now)
             val kept = runCatching { Files.move(f.toPath(), bad.toPath()) }.isSuccess
+            if (kept) pruneBad(f)
             Loaded(GuideState(), "The saved calibration couldn't be read (${e.message}), so it starts over." +
                 if (kept) " The old file is kept as ${bad.name}." else "")
         }
+    }
+
+    /** How many files kept aside (".bad-...") each saved calibration keeps. */
+    const val KEEP_BAD = 5
+
+    /** Deletes all but the [keep] newest files kept aside for [f], by the date, time and number in their names. */
+    fun pruneBad(f: File, keep: Int = KEEP_BAD) {
+        val prefix = "${f.name}.bad-"
+        val bad = f.parentFile?.listFiles { x -> x.isFile && x.name.startsWith(prefix) } ?: return
+        // "20261215-090000", then "20261215-090000-2", "-3"... ("-10" must come after "-9")
+        fun order(x: File): Pair<String, Int> {
+            val rest = x.name.removePrefix(prefix)
+            return rest.take(15) to (rest.drop(16).toIntOrNull() ?: 1)
+        }
+        bad.sortedWith(compareBy<File>({ order(it).first }, { order(it).second })).dropLast(keep).forEach { it.delete() }
     }
 
     /** A name for a file kept aside that no other file has: "camera.json.bad-20261215-090000", then "-2", "-3"... */
@@ -116,6 +142,7 @@ object GuideStore {
                 ss.before?.let { put("before", encode(it)) }
                 ss.after?.let { put("after", encode(it)) }
                 ss.finished?.let { put("finished", it) }
+                ss.cameraId?.let { put("cameraId", it) }
             }
         }))
         put("demoSeed", s.demoSeed)
@@ -137,6 +164,7 @@ object GuideStore {
                     before = ss.optJSONObject("before")?.let(::decodeMeasurements),
                     after = ss.optJSONObject("after")?.let(::decodeMeasurements),
                     finished = if (ss.has("finished")) ss.getLong("finished") else null,
+                    cameraId = ss.optString("cameraId").ifEmpty { null },
                 )
             }
         } ?: emptyList()
