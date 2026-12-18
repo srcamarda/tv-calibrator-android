@@ -2,6 +2,59 @@
 
 Histórico das revisões semanais automáticas (rotina agendada). A mais recente fica no topo; nada é apagado.
 
+## Revisão 18/12/2026
+
+**Base:** `main` em `8b43b9b` (15/12), versão `0.2.1` (`TV-Cal-Probe-v0.2.1.apk` em `dist/`, 15/12). Execução
+sem supervisão; nenhum código foi alterado.
+
+### Resumo
+
+Todas as ações da revisão de 15/12 estão resolvidas, então esta rodada fez uma revisão nova, focada no que
+mudou em `48bd77c` ("v0.2.1: review 15/12 fixes (T5-T8)") e `09e366b` (teste do arquivo danificado).
+Nenhuma vulnerabilidade nem achado de prioridade Alta ou Média; dois achados de prioridade Baixa.
+
+- **Testes:** o PC agora tem o JDK 25 do Android Studio (`jbr`) e o cache do Gradle. `gradlew --offline
+  :calibrationkit:test :app:testDebugUnitTest` terminou com BUILD SUCCESSFUL e todas as tarefas
+  UP-TO-DATE, ou seja, o código atual já foi testado: `:calibrationkit:test` 35 testes e
+  `:app:testDebugUnitTest` 17 testes, 0 falhas (resultados de 15/12, 13:45 UTC, depois de `48bd77c`).
+- O que foi conferido e está ok: `startOver()` não chama `load()`, então `startOverWithOpenedCamera()`
+  mantém a câmera nova; `inProgress` fica falso depois do After (a sessão ganha `finished`), então uma
+  troca de câmera entre calibrações só reassocia a calibração, sem aviso falso; `useDemo` recarrega a
+  câmera salva e o `LaunchedEffect` reabre a câmera; `badFile()` só devolve um nome livre e `Files.move`
+  sem `REPLACE_EXISTING` não sobrescreve; arquivos antigos sem `cameraId` continuam carregando;
+  `rootProject.file` no `storeFile` bate com o README; CHANGELOG com a seção `0.2.1`.
+
+### Achados
+
+#### Alta
+
+Nenhum.
+
+#### Média
+
+Nenhum.
+
+#### Baixa
+
+| # | Onde | Problema | Etapas propostas |
+|---|------|----------|------------------|
+| T9 | `app/src/main/java/tvcal/probe/GuideStore.kt` (`GuideSession`/`GuideState`), `GuidedScreen.kt:274` (`cameraOpened`) | O id da câmera fica só no estado geral. Quando a câmera muda fora de uma calibração em andamento, `cameraOpened` troca `calibrationCamera` e as sessões terminadas do histórico (medidas com a câmera anterior) passam a parecer da câmera nova; a comparação entre sessões pode misturar sensores sem que a tela diga. | 1. Guardar `cameraId` em cada `GuideSession` (nulo nas antigas). 2. No histórico, mostrar a câmera de cada sessão ou avisar quando duas sessões comparadas usaram câmeras diferentes. 3. Teste de ida e volta em `GuideStoreTest`. |
+| T10 | `GuideStore.kt` (`read()`, `badFile()`) | Cada leitura falha deixa um `camera.json.bad-<data>-<hora>` novo e nada os remove; só dá para ver ou apagar pelo `adb`. Arquivos pequenos, mas acumulam se o JSON continuar ilegível (por exemplo, depois de uma mudança de formato). | Manter só os N mais recentes (ex.: 5) ao criar um novo, ou listar os `.bad-*` na tela do Calibrate com opção de apagar. |
+
+### Plano de ações
+
+- [ ] **Etapa 1 (próxima versão, 0.2.2):** T9 (câmera por sessão no histórico), com teste.
+- [ ] **Etapa 2:** T10 (limite ou limpeza dos `.bad-*`).
+
+### Status das ações da revisão anterior (15/12/2026)
+
+| Item | Status | Evidência |
+|---|---|---|
+| Etapa 1 — T8 (versão 0.2.1 e CHANGELOG) e T7 (`rootProject.file`) | ✅ Feito | `48bd77c` (PR #2, 15/12): `gradle.properties`, `CHANGELOG.md`, `app/build.gradle.kts`, README |
+| Etapa 2 — T5 (câmera da calibração, com aviso) e T6 (`.bad` sem sobrescrever) | ✅ Feito | `48bd77c` + `09e366b`: `cameraId`, `mixesCameras`, `cameraOpened`, `badFile`; 4 testes novos em `GuideStoreTest` |
+| Ambiente — JDK 25 para rodar os testes | ✅ Feito | `java` do Android Studio no PATH; testes do app e do `calibrationkit` passam (ver Resumo) |
+| Processo — destino de `docs/REVISAO.md` | ✅ Feito | O arquivo não existe mais na pasta (removido); o resumo dele está na seção de 30/11 abaixo |
+
 ## Revisão 15/12/2026
 
 **Base:** `main` em `c5205ec` (01/12, "Review fixes: release key, shared meter camera, save warnings, app
